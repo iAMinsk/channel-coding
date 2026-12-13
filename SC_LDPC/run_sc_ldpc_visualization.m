@@ -53,6 +53,17 @@ title('SC-LDPC Expanded Parity-Check Matrix');
 xlabel('Variable-node index');
 ylabel('Check-node index');
 
+
+%% SC-LDPC block visualization
+
+figure('Name','SC-LDPC Expanded Matrix','Color','w');
+spy(HscRaw);
+title('SC-LDPC Expanded Parity-Check Matrix');
+
+showSCBlockMatrix(scShifts,scDelays,L,Z);
+
+
+
 %% 4. TANNER GRAPH
 
 % A local graph is more readable for the large SC-LDPC matrix.
