@@ -14,8 +14,9 @@ addpath(fullfile(projectRoot, 'functions'));
 
 %% 1. GENERATE QC-LDPC CODE
 
-[HqcRaw,qcBase] = makeQCLDPC();
+Z = 24;
 
+[HqcRaw,qcBase] = makeQCLDPC(Z);
 [Hldpc,Gldpc,ldpcPermutation,rankLDPC] = ...
     systematicizeParityCheck(HqcRaw);
 

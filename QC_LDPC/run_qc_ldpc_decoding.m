@@ -18,7 +18,9 @@ maxIterations = 15;
 
 %% 1. GENERATE QC-LDPC CODE
 
-[HqcRaw, ~] = makeQCLDPC();
+Z = 24;
+
+[HqcRaw,qcBase] = makeQCLDPC(Z);
 
 [Hqc, Gqc, permutationQC, rankQC] = ...
     systematicizeParityCheck(HqcRaw);
