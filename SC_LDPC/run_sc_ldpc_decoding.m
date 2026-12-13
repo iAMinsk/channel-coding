@@ -70,6 +70,9 @@ channelLLR = 2*alpha*rxSymbols;
     ldpcBPDecode(channelLLR, Hsc, ...
     decoderSC, maxIterations);
 
+
+
+
 %% 9. LLR VISUALIZATION
 
 numTrackedBits = min(4, numel(variableNodes));
