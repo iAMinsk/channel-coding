@@ -4,7 +4,6 @@ clear;
 clc;
 close all;
 
-addpath('functions');
 
 rng(7);
 
