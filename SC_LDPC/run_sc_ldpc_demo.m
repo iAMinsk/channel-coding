@@ -6,6 +6,13 @@ close all;
 
 rng(25,'twister');
 
+
+% functions path
+projectRoot = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(projectRoot, 'functions'));
+
+
+
 %% 1. SC-LDPC CONSTRUCTION
 
 L = 8;

@@ -6,6 +6,12 @@ close all;
 
 rng(17,'twister');
 
+% functions path
+projectRoot = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(projectRoot, 'functions'));
+
+
+
 %% 1. GENERATE QC-LDPC CODE
 
 [HqcRaw,qcBase] = makeQCLDPC();

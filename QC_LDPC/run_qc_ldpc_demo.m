@@ -7,6 +7,12 @@ close all;
 
 rng(7);
 
+% functions path
+projectRoot = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(projectRoot, 'functions'));
+
+
+
 %% 1. GENERATE QC-LDPC MATRIX
 
 [HqcRaw,qcBase] = makeQCLDPC();
