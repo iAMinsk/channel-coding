@@ -15,9 +15,17 @@ addpath(fullfile(projectRoot, 'functions'));
 
 %% 1. GENERATE QC-LDPC MATRIX
 
-Z = 24;
+K = 96/4;
+N = 192/4;
 
-[HqcRaw,qcBase] = makeQCLDPC(Z);
+rowWeight = 6;
+colWeight = 3;
+
+minGirth = 6;
+
+[HqcRaw,qcBase] = makeQCLDPC( ...
+    K,N,rowWeight,colWeight,minGirth);
+
 
 %% 2. SYSTEMATIC FORM
 

@@ -14,12 +14,16 @@ addpath(fullfile(projectRoot, 'functions'));
 
 %% 1. GENERATE QC-LDPC CODE
 
-Z = 24;
+K = 96;
+N = 192;
 
-[HqcRaw,qcBase] = makeQCLDPC(Z);
-[Hldpc,Gldpc,ldpcPermutation,rankLDPC] = ...
-    systematicizeParityCheck(HqcRaw);
+rowWeight = 6;
+colWeight = 3;
 
+minGirth = 10;
+
+[HqcRaw,qcBase] = makeQCLDPC( ...
+    K,N,rowWeight,colWeight,minGirth);
 nLDPC = size(Hldpc,2);
 kLDPC = size(Gldpc,1);
 

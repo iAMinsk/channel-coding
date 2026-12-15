@@ -21,15 +21,28 @@ maxIterations = 15;
 
 %% 1. GENERATE QC-LDPC CODE
 
-Z = 24;
+%% 1. GENERATE QC-LDPC CODE
 
-[HqcRaw,qcBase] = makeQCLDPC(Z);
+K = 96;
+N = 192;
 
-[Hqc, Gqc, permutationQC, rankQC] = ...
+rowWeight = 6;
+colWeight = 3;
+
+minGirth = 6;
+
+[HqcRaw,qcBase] = makeQCLDPC( ...
+    K,N,rowWeight,colWeight,minGirth);
+
+[Hqc,Gqc,permutationQC,rankQC] = ...
     systematicizeParityCheck(HqcRaw);
 
-decoderQC = buildLDPCDecoder(Hqc);
+nQC = size(Hqc,2);
+kQC = size(Gqc,1);
 
+RQC = kQC/nQC;
+
+decoderQC = buildLDPCDecoder(Hqc);
 %% 2. RUN PERFORMANCE SIMULATION
 
 statsQC = simulateCodePerformance( ...
