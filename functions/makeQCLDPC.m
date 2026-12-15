@@ -1,143 +1,342 @@
-function [H, shifts] = makeQCLDPC(Z, shifts)
-% MAKEQCLDPC Construct a QC-LDPC parity-check matrix by circulant lifting.
+function [H, shifts] = makeQCLDPC(K, N, rowWeight, colWeight, minGirth)
+% makeQCLDPC
+% Generates a regular QC-LDPC parity-check matrix.
 %
-% Inputs:
-%   Z       - Circulant lifting factor. Default: 16.
-%   shifts  - Optional integer exponent matrix.
-%             Each entry specifies the cyclic shift of one Z-by-Z
-%             circulant permutation matrix.
+% INPUTS:
+%   K          : Number of information bits
+%   N          : Codeword length
+%   rowWeight  : Check-node degree
+%   colWeight  : Variable-node degree
+%   minGirth   : Required minimum Tanner graph girth (even integer >= 4)
 %
-% Outputs:
-%   H       - Sparse binary QC-LDPC parity-check matrix.
-%   shifts  - Exponent matrix after reduction modulo Z.
+% OUTPUTS:
+%   H          : Sparse binary parity-check matrix
+%   shifts     : QC protograph shift matrix
+%                -1 = absent block
+%                 0 to Z-1 = circulant shift
 %
-% The default exponent matrix defines a 3-by-6 regular protograph.
-% Its variable-node degree is 3 and its check-node degree is 6.
+% The function:
+%   1. Finds a feasible lifting factor.
+%   2. Constructs a regular protograph.
+%   3. Assigns circulant shifts.
+%   4. Checks the requested minimum girth.
+%   5. Checks that H has full row rank over GF(2).
 %
-% The default exponent matrix is 4-cycle-free for Z >= 14.
-% For a custom exponent matrix, the function checks the 4-cycle condition.
+% For minGirth = 4, no cycle search is necessary.
+%
+% NOTE:
+%   This implementation uses bounded randomized shift assignment,
+%   not exhaustive enumeration of all possible QC matrices.
 
-    %% 1. Default parameters
+    %% 1. Configuration
 
-    if nargin < 1 || isempty(Z)
-        Z = 16;
+    MAX_CODEWORD_LENGTH = 1000;
+    MAX_SHIFT_TRIALS = 10000;
+
+    %% 2. Validate inputs
+
+    inputs = [K, N, rowWeight, colWeight, minGirth];
+
+    if any(~isfinite(inputs)) || any(inputs ~= floor(inputs))
+        error('All input parameters must be finite integers.');
     end
 
-    if ~isscalar(Z) || ~isnumeric(Z) || ...
-            ~isfinite(Z) || Z < 2 || Z ~= fix(Z)
-        error('Z must be an integer greater than or equal to 2.');
+    if K <= 0 || N <= K
+        error('Require 0 < K < N.');
     end
 
-    useDefaultShifts = (nargin < 2 || isempty(shifts));
-
-    if useDefaultShifts
-        shifts = [
-            11 10  6  2  8 12
-            13  4 12  1 15 15
-            10  4 11  4  9  5
-        ];
-
-        if Z < 14
-            error(['The default shift matrix is guaranteed to be ', ...
-                   '4-cycle-free only for Z >= 14. ', ...
-                   'Use Z >= 14 or provide a separately designed ', ...
-                   'custom shift matrix.']);
-        end
+    if N > MAX_CODEWORD_LENGTH
+        error('Codeword length exceeds the configured maximum of %d.', ...
+              MAX_CODEWORD_LENGTH);
     end
 
-    %% 2. Validate the exponent matrix
-
-    if ~isnumeric(shifts) || ~ismatrix(shifts) || isempty(shifts)
-        error('shifts must be a nonempty numeric matrix.');
+    if rowWeight < 2 || colWeight < 2
+        error('LDPC rowWeight and colWeight must be at least 2.');
     end
 
-    if any(~isfinite(shifts(:))) || ...
-            any(shifts(:) ~= fix(shifts(:)))
-        error('All entries of shifts must be finite integers.');
+    if minGirth < 4 || mod(minGirth, 2) ~= 0
+        error('minGirth must be an even integer >= 4.');
     end
 
-    % Circulant shifts are defined modulo Z.
-    shifts = mod(shifts, Z);
+    M = N - K;
 
-    [mb, nb] = size(shifts);
-
-    %% 3. Check for 4-cycles in the QC protograph lifting
-
-    % For two distinct block rows and two distinct block columns,
-    % a 4-cycle exists if the alternating sum of exponents is
-    % congruent to zero modulo Z.
-
-    for r1 = 1:mb-1
-        for r2 = r1+1:mb
-            for c1 = 1:nb-1
-                for c2 = c1+1:nb
-
-                    delta = shifts(r1,c1) - shifts(r1,c2) ...
-                          - shifts(r2,c1) + shifts(r2,c2);
-
-                    if mod(delta, Z) == 0
-                        error(['The supplied exponent matrix produces ', ...
-                               'a 4-cycle for this lifting factor. ', ...
-                               'Change the shifts or choose another Z.']);
-                    end
-                end
-            end
-        end
+    % Regular LDPC degree consistency.
+    if N * colWeight ~= M * rowWeight
+        error(['Inconsistent degree parameters: ', ...
+               'N*colWeight must equal (N-K)*rowWeight.']);
     end
 
-    %% 4. Construct the sparse lifted matrix
+    %% 3. Find a feasible lifting factor
 
-    H = sparse(mb*Z, nb*Z);
+    commonDivisor = gcd(M, N);
 
-    rowBase = 1:Z;
-    identityColumns = 1:Z;
+    possibleZ = divisors(commonDivisor);
+    possibleZ = sort(possibleZ, 'descend');
 
-    for r = 1:mb
+    Z = [];
 
-        rowIndices = (r-1)*Z + rowBase;
+    for z = possibleZ
 
-        for c = 1:nb
+        MbCandidate = M / z;
+        NbCandidate = N / z;
 
-            colIndices = (c-1)*Z + identityColumns;
+        % Every protograph row and column must have enough
+        % available positions for its required degree.
+        if rowWeight <= NbCandidate && ...
+           colWeight <= MbCandidate
 
-            shift = shifts(r,c);
-
-            % Equivalent to circshift(eye(Z), [0 shift]),
-            % but constructed directly as a sparse permutation matrix.
-            shiftedColumns = mod((0:Z-1) + shift, Z) + 1;
-
-            P = sparse(1:Z, shiftedColumns, ones(1,Z), Z, Z);
-
-            H(rowIndices, colIndices) = P;
+            Z = z;
+            break;
 
         end
     end
 
-    %% 5. Validate matrix dimensions and node degrees
-
-    columnDegrees = full(sum(H,1));
-    rowDegrees = full(sum(H,2));
-
-    expectedColumnDegree = mb;
-    expectedRowDegree = nb;
-
-    if any(columnDegrees ~= expectedColumnDegree)
-        error('QC-LDPC variable-node degree validation failed.');
+    if isempty(Z)
+        error('No feasible lifting factor was found.');
     end
 
-    if any(rowDegrees ~= expectedRowDegree)
-        error('QC-LDPC check-node degree validation failed.');
-    end
+    Mb = M / Z;
+    Nb = N / Z;
 
-    %% 6. Display construction information
-
-    fprintf('\n========== QC-LDPC CONSTRUCTION ==========\n');
-
+    fprintf('\n========== QC-LDPC GENERATION ==========\n');
+    fprintf('K: %d\n', K);
+    fprintf('N: %d\n', N);
+    fprintf('M: %d\n', M);
     fprintf('Lifting factor Z: %d\n', Z);
-    fprintf('Protograph dimensions: %d x %d\n', mb, nb);
+    fprintf('Protograph dimensions: %d x %d\n', Mb, Nb);
+    fprintf('Required row weight: %d\n', rowWeight);
+    fprintf('Required column weight: %d\n', colWeight);
+    fprintf('Required minimum girth: %d\n', minGirth);
+
+    %% 4. Construct a regular protograph
+
+    % Initialize all blocks as absent.
+    base = -ones(Mb, Nb);
+
+    % Construct a deterministic regular bipartite protograph.
+    % Each variable-node column receives colWeight edges.
+    %
+    % The degree consistency condition guarantees that every
+    % check-node row receives exactly rowWeight edges.
+
+    for c = 0:Nb-1
+
+        for d = 0:colWeight-1
+
+            r = mod(c * colWeight + d, Mb);
+
+            base(r+1, c+1) = 0;
+
+        end
+    end
+
+    %% 5. Validate protograph degrees
+
+    actualRowWeights = sum(base >= 0, 2);
+    actualColWeights = sum(base >= 0, 1);
+
+    if any(actualRowWeights ~= rowWeight) || ...
+       any(actualColWeights ~= colWeight)
+
+        error('Generated protograph does not satisfy regular degrees.');
+    end
+
+    if ~any(base(:) >= 0)
+        error('Generated protograph contains no edges.');
+    end
+
+    % Find all existing protograph edges.
+    [edgeRows, edgeCols] = find(base >= 0);
+
+    numEdges = length(edgeRows);
+
+    fprintf('Protograph edges: %d\n', numEdges);
+    fprintf('Absent blocks: %d\n', nnz(base == -1));
+
+    %% 6. Assign shifts and search for a valid candidate
+
+    found = false;
+    shifts = base;
+
+    for trial = 1:MAX_SHIFT_TRIALS
+
+        % Assign a random circulant shift to every existing edge.
+        shiftsCandidate = base;
+
+        randomShifts = randi([0, Z-1], numEdges, 1);
+
+        for e = 1:numEdges
+            shiftsCandidate(edgeRows(e), edgeCols(e)) = ...
+                randomShifts(e);
+        end
+
+        % Verify the protograph has not become invalid.
+        candidateRowWeights = sum(shiftsCandidate >= 0, 2);
+        candidateColWeights = sum(shiftsCandidate >= 0, 1);
+
+        if any(candidateRowWeights ~= rowWeight) || ...
+           any(candidateColWeights ~= colWeight)
+
+            continue;
+        end
+
+        % Check the requested minimum girth.
+        % For girth 4 this returns immediately without cycle search.
+        if ~checkQCLDPCMinimumGirth( ...
+                shiftsCandidate, Z, minGirth)
+
+            continue;
+        end
+
+        %% 7. Construct candidate parity-check matrix
+
+        Hcandidate = buildLiftedMatrix(shiftsCandidate, Z);
+
+        %% 8. Verify full row rank over GF(2)
+
+        if rankGF2(Hcandidate) ~= M
+            continue;
+        end
+
+        % Candidate accepted.
+        H = Hcandidate;
+        shifts = shiftsCandidate;
+
+        found = true;
+
+        fprintf('Valid candidate found after %d trial(s).\n', trial);
+        break;
+
+    end
+
+    if ~found
+        error(['No valid matrix found after %d trials. ', ...
+               'This does not prove that no valid QC-LDPC matrix exists. ', ...
+               'Try another protograph or increase MAX_SHIFT_TRIALS.'], ...
+               MAX_SHIFT_TRIALS);
+    end
+
+    %% 9. Final validation
+
+    if size(H,1) ~= M || size(H,2) ~= N
+        error('Generated matrix has incorrect dimensions.');
+    end
+
+    if any(full(sum(H,1)) ~= colWeight)
+        error('Final variable-node degree validation failed.');
+    end
+
+    if any(full(sum(H,2)) ~= rowWeight)
+        error('Final check-node degree validation failed.');
+    end
+
+    fprintf('\n========== GENERATION SUCCESSFUL ==========\n');
     fprintf('H dimensions: %d x %d\n', size(H,1), size(H,2));
-    fprintf('Variable-node degree: %d\n', expectedColumnDegree);
-    fprintf('Check-node degree: %d\n', expectedRowDegree);
-    fprintf('4-cycle validation: passed\n');
+    fprintf('Variable-node degree: %d\n', colWeight);
+    fprintf('Check-node degree: %d\n', rowWeight);
+    fprintf('GF(2) rank: %d\n', M);
+    fprintf('Minimum girth requirement: %d\n', minGirth);
+    fprintf('===========================================\n');
+
+end
+
+%==================================================================
+% Construct the lifted sparse parity-check matrix.
+%==================================================================
+function H = buildLiftedMatrix(shifts, Z)
+
+    [Mb, Nb] = size(shifts);
+
+    [edgeRows, edgeCols] = find(shifts >= 0);
+
+    numEdges = length(edgeRows);
+    totalOnes = numEdges * Z;
+
+    rowIndices = zeros(totalOnes, 1);
+    colIndices = zeros(totalOnes, 1);
+
+    position = 1;
+
+    for e = 1:numEdges
+
+        r = edgeRows(e);
+        c = edgeCols(e);
+        s = shifts(r,c);
+
+        z = (0:Z-1)';
+
+        rows = (r-1)*Z + z + 1;
+        cols = (c-1)*Z + mod(z+s, Z) + 1;
+
+        indices = position:(position+Z-1);
+
+        rowIndices(indices) = rows;
+        colIndices(indices) = cols;
+
+        position = position + Z;
+
+    end
+
+    H = sparse(rowIndices, colIndices, 1, ...
+               Mb*Z, Nb*Z);
+
+end
+
+%==================================================================
+% Calculate matrix rank over GF(2).
+%==================================================================
+function r = rankGF2(H)
+
+    A = logical(full(H));
+
+    [m, n] = size(A);
+
+    r = 0;
+
+    for col = 1:n
+
+        pivot = find(A(r+1:m, col), 1);
+
+        if isempty(pivot)
+            continue;
+        end
+
+        pivot = pivot + r;
+
+        % Swap pivot row into position.
+        if pivot ~= r+1
+
+            temp = A(r+1,:);
+            A(r+1,:) = A(pivot,:);
+            A(pivot,:) = temp;
+
+        end
+
+        % Eliminate all other ones in the pivot column.
+        rowsToEliminate = find(A(:,col));
+        rowsToEliminate(rowsToEliminate == r+1) = [];
+
+        for row = rowsToEliminate'
+
+            A(row,:) = xor(A(row,:), A(r+1,:));
+
+        end
+
+        r = r + 1;
+
+        if r == m
+            break;
+        end
+
+    end
+
+end
+
+%==================================================================
+% Find positive integer divisors.
+%==================================================================
+function d = divisors(n)
+
+    d = find(mod(n, 1:n) == 0);
 
 end
