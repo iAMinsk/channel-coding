@@ -1,8 +1,12 @@
 function showQCBlockMatrix(base)
 
+% SHOWQCBLOCKMATRIX Display the QC protograph.
+%
+% A value of -1 represents a zero block.
+% Other values represent circulant permutation matrices.
+
     [rows,cols] = size(base);
 
-    % White background
     imagesc(ones(rows,cols));
 
     colormap(gca,gray(2));
@@ -20,17 +24,24 @@ function showQCBlockMatrix(base)
 
     hold on;
 
-    % Draw block boundaries and labels
     for i = 1:rows
 
         for j = 1:cols
 
-            shift = base(i,j);
-
             rectangle('Position',[j-0.5,i-0.5,1,1], ...
                 'EdgeColor','black','LineWidth',1);
 
-            text(j,i,sprintf('I_{%d}',shift), ...
+            if base(i,j) == -1
+
+                label = '0';
+
+            else
+
+                label = sprintf('P_{%d}',base(i,j));
+
+            end
+
+            text(j,i,label, ...
                 'Interpreter','tex', ...
                 'HorizontalAlignment','center', ...
                 'VerticalAlignment','middle', ...
