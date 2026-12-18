@@ -9,7 +9,7 @@ rng(25,'twister');
 
 % functions path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
-addpath(fullfile(projectRoot, 'functions'));
+addpath(genpath(fullfile(projectRoot, 'functions')));
 
 
 

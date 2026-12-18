@@ -9,7 +9,7 @@ rng(7);
 
 % functions path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
-addpath(fullfile(projectRoot, 'functions'));
+addpath(genpath(fullfile(projectRoot, 'functions')));
 
 
 

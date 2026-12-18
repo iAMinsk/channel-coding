@@ -9,7 +9,7 @@ rng(25, 'twister');
 
 % Add shared functions to MATLAB path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
-addpath(fullfile(projectRoot, 'functions'));
+addpath(genpath(fullfile(projectRoot, 'functions')));
 
 %% SIMULATION PARAMETERS
 

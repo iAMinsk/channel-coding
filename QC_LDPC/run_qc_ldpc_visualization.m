@@ -9,7 +9,7 @@ rng(7);
 
 % Add shared functions to MATLAB path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
-addpath(fullfile(projectRoot, 'functions'));
+addpath(genpath(fullfile(projectRoot, 'functions')));
 
 %% 1. GENERATE QC-LDPC MATRIX
 
