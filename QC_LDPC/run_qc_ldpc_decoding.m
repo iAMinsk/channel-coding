@@ -1,5 +1,15 @@
-
-%% QC-LDPC DECODING AND VISUALIZATION
+%% QC-LDPC DECODING AND DIAGNOSTICS
+%
+% This script demonstrates one transmission through an AWGN channel.
+% It generates a QC-LDPC code, transmits one codeword, decodes it
+% using belief propagation, and investigates the decoder behaviour.
+%
+% The script displays:
+%   1. The final decoding result.
+%   2. The syndrome weight.
+%   3. The LLR evolution of automatically identified unstable bits.
+%   4. The number of hard-decision changes during decoding.
+%   5. The final incorrect bit positions.
 
 clear;
 clc;
@@ -7,19 +17,9 @@ close all;
 
 rng(17, 'twister');
 
-% Add shared functions to MATLAB path
-projectRoot = fileparts(fileparts(mfilename('fullpath')));
-addpath(fullfile(projectRoot, 'functions'));
+%% 1. USER-CHANGEABLE PARAMETERS
 
-%% SIMULATION PARAMETERS
-
-EbN0dB = 2;
-maxIterations = 15;
-
-%% 1. GENERATE QC-LDPC CODE
-
-%% 1. GENERATE QC-LDPC CODE
-
+% Code construction
 K = 96;
 N = 192;
 
@@ -28,86 +28,156 @@ colWeight = 3;
 
 minGirth = 6;
 
-[HqcRaw,qcBase] = makeQCLDPC( ...
-    K,N,rowWeight,colWeight,minGirth);
+% Channel and decoder
+EbN0dB = 2;
+maxIterations = 30;
 
-[Hqc,Gqc,permutationQC,rankQC] = ...
+% Visualization
+maxTrackedBits = 20;
+
+%% 2. ADD PROJECT FUNCTIONS TO MATLAB PATH
+
+projectRoot = fileparts(fileparts(mfilename('fullpath')));
+
+addpath(genpath(fullfile(projectRoot, 'functions')));
+
+%% 3. GENERATE QC-LDPC CODE
+
+[HqcRaw, qcShifts] = makeQCLDPC( ...
+    K, N, rowWeight, colWeight, minGirth);
+
+[Hqc, Gqc, permutationQC, rankQC] = ...
     systematicizeParityCheck(HqcRaw);
 
-nQC = size(Hqc,2);
-kQC = size(Gqc,1);
+nQC = size(Hqc, 2);
+kQC = size(Gqc, 1);
 
-RQC = kQC/nQC;
-%% 2. BUILD DECODER
+RQC = kQC / nQC;
+
+%% 4. BUILD DECODER
 
 decoderQC = buildLDPCDecoder(Hqc);
 
-%% 3. GENERATE RANDOM INFORMATION BLOCK
+%% 5. GENERATE RANDOM INFORMATION BLOCK
 
 data = randi([0 1], 1, kQC);
 
 codeword = mod(data * Gqc, 2);
 
-%% 4. BPSK MODULATION
+%% 6. BPSK MODULATION
 
-% 0 -> +1
-% 1 -> -1
+% Bit 0 -> +1
+% Bit 1 -> -1
 
-txSymbols = 1 - 2*codeword;
+txSymbols = 1 - 2 * codeword;
 
-%% 5. AWGN CHANNEL
+%% 7. AWGN CHANNEL
 
-gammaB = 10^(EbN0dB/10);
+gammaB = 10^(EbN0dB / 10);
 
-% Unit-variance AWGN
-alpha = sqrt(2*RQC*gammaB);
+% Unit-variance AWGN and actual code rate normalization.
+alpha = sqrt(2 * RQC * gammaB);
 
-rxSymbols = alpha*txSymbols + randn(1, nQC);
+rxSymbols = alpha * txSymbols + randn(1, nQC);
 
-%% 6. CHANNEL LLR
+%% 8. CHANNEL LLR
 
-% LLR = log(P(y|0)/P(y|1))
-% For unit noise variance: LLR = 2*alpha*y
+% LLR = log(P(y|0) / P(y|1))
+% For unit-variance AWGN: LLR = 2 * alpha * y.
 
-channelLLR = 2*alpha*rxSymbols;
+channelLLR = 2 * alpha * rxSymbols;
 
-%% 7. ITERATIVE LDPC DECODING
+%% 9. ITERATIVE LDPC DECODING
 
 [decodedWord, converged, iterations, ...
     llrHistory, trace] = ...
-    ldpcBPDecode(channelLLR, Hqc, ...
-    decoderQC, maxIterations);
+    ldpcBPDecode(channelLLR, Hqc, decoderQC, maxIterations);
 
-%% 9. LLR VISUALIZATION
+%% 10. IDENTIFY UNSTABLE BITS
 
-numTrackedBits = min(4, numel(variableNodes));
+unstableBits = trace.unstableBitIndices;
 
-trackedBits = variableNodes(1:numTrackedBits);
+if ~isempty(unstableBits)
 
-plotLLRHistory(llrHistory, trackedBits);
+    flipCounts = trace.bitFlipCount(unstableBits);
 
-%% 10. CONVERGENCE VISUALIZATION
+    % Sort by descending flip count.
+    [~, order] = sort(flipCounts, 'descend');
+
+    sortedUnstableBits = unstableBits(order);
+
+    % Plot the most unstable bits if there are too many.
+    numToPlot = min(maxTrackedBits, numel(sortedUnstableBits));
+
+    trackedBits = sortedUnstableBits(1:numToPlot);
+
+    fprintf('\nUnstable bits: %d\n', numel(unstableBits));
+
+    unstableTable = table( ...
+        unstableBits, ...
+        trace.bitFlipCount(unstableBits), ...
+        'VariableNames', {'BitIndex', 'FlipCount'});
+
+    disp(unstableTable);
+
+    plotLLRHistory(llrHistory, trackedBits);
+
+else
+
+    fprintf('\nNo hard-decision changes occurred during decoding.\n');
+
+end
+
+%% 11. CONVERGENCE VISUALIZATION
 
 plotLDPCConvergence(trace, 'QC-LDPC');
 
-%% 11. DECODING RESULTS
+%% 12. FINAL DECODING ANALYSIS
 
-finalSyndrome = mod(Hqc*decodedWord.', 2);
+finalSyndrome = mod(Hqc * decodedWord.', 2);
 
 decodedData = decodedWord(1:kQC);
 
+informationErrorIndices = find(decodedData ~= data);
+
+codewordErrorIndices = find(decodedWord ~= codeword);
+
+numInformationErrors = numel(informationErrorIndices);
+numCodewordErrors = numel(codewordErrorIndices);
+
+%% 13. DISPLAY RESULTS
+
 fprintf('\n========== QC-LDPC DECODING RESULTS ==========\n');
+
+fprintf('Codeword length: %d\n', nQC);
+fprintf('Information length: %d\n', kQC);
+fprintf('Code rate: %.4f\n', RQC);
 
 fprintf('Eb/N0: %.1f dB\n', EbN0dB);
 fprintf('Maximum iterations: %d\n', maxIterations);
 fprintf('Iterations performed: %d\n', iterations);
+
 fprintf('Converged: %d\n', converged);
-fprintf('Final syndrome weight: %d\n', sum(finalSyndrome));
+fprintf('Final syndrome weight: %d\n', nnz(finalSyndrome));
+
+fprintf('Unstable bits: %d\n', numel(unstableBits));
+fprintf('Bits with multiple flips: %d\n', ...
+    numel(trace.multipleFlipBitIndices));
+
+fprintf('Information bit errors: %d\n', numInformationErrors);
+fprintf('Codeword bit errors: %d\n', numCodewordErrors);
 
 fprintf('Information block decoded correctly: %d\n', ...
     isequal(decodedData, data));
 
-fprintf('Information bit errors: %d\n', ...
-    sum(decodedData ~= data));
+if ~isempty(informationErrorIndices)
+    fprintf('Incorrect information bit positions:\n');
+    disp(informationErrorIndices.');
+end
 
-%% END
+if ~isempty(codewordErrorIndices)
+    fprintf('Incorrect codeword bit positions:\n');
+    disp(codewordErrorIndices.');
+end
+
+fprintf('==============================================\n');
