@@ -139,10 +139,3 @@ function validateInputs(shifts, Z)
         error('Shift values must be -1 or integers from 0 to Z-1.');
     end
 end
-function [outputArg1,outputArg2] = chec(inputArg1,inputArg2)
-%CHEC Summary of this function goes here
-%   Detailed explanation goes here
-outputArg1 = inputArg1;
-outputArg2 = inputArg2;
-end
-

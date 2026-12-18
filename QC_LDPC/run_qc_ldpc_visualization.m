@@ -1,11 +1,10 @@
-
 %% QC-LDPC CONSTRUCTION AND VISUALIZATION
 
 clear;
 clc;
 close all;
 
-rng(7);
+rng(42);
 
 % Add shared functions to MATLAB path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
@@ -19,7 +18,7 @@ N = 192;
 rowWeight = 6;
 colWeight = 3;
 
-minGirth = 10;
+minGirth = 6;
 
 [HqcRaw,qcBase] = makeQCLDPC( ...
     K,N,rowWeight,colWeight,minGirth);
