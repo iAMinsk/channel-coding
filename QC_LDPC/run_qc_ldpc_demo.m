@@ -5,7 +5,7 @@ clc;
 close all;
 
 
-rng(7);
+rng(42);
 
 % functions path
 projectRoot = fileparts(fileparts(mfilename('fullpath')));
@@ -15,8 +15,8 @@ addpath(genpath(fullfile(projectRoot, 'functions')));
 
 %% 1. GENERATE QC-LDPC MATRIX
 
-K = 96/4;
-N = 192/4;
+K = 96;
+N = 192;
 
 rowWeight = 6;
 colWeight = 3;
